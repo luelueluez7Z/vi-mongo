@@ -2,9 +2,9 @@ package mongo
 
 var (
 	objectID = MongoKeyword{
-		Display:     "ObjectID(\"\"))",
-		InsertText:  "ObjectID(\"<$0>\")",
-		Description: "ObjectID is a 12-byte BSON type",
+		Display:     "ObjectId(\"\")",
+		InsertText:  "ObjectId(\"<$0>\")",
+		Description: "ObjectId is a 12-byte BSON type",
 	}
 	bsonTypes = []MongoKeyword{
 		{
@@ -590,4 +590,386 @@ func getMongoOperators() []MongoKeyword {
 	operators = append(operators, updateOperators...)
 
 	return operators
+}
+
+// Mongo 4.2 aggregation expression operators (used inside $project, $addFields,
+// $group, $expr, etc.).
+var aggregationExpressionOperators = []MongoKeyword{
+	// Arithmetic
+	{Display: "$abs", InsertText: "$abs: ", Description: "绝对值"},
+	{Display: "$add", InsertText: "$add: ", Description: "数字相加或日期加数字"},
+	{Display: "$ceil", InsertText: "$ceil: ", Description: "向上取整"},
+	{Display: "$divide", InsertText: "$divide: ", Description: "除法"},
+	{Display: "$exp", InsertText: "$exp: ", Description: "e 的指数"},
+	{Display: "$floor", InsertText: "$floor: ", Description: "向下取整"},
+	{Display: "$ln", InsertText: "$ln: ", Description: "自然对数"},
+	{Display: "$log", InsertText: "$log: ", Description: "指定底数对数"},
+	{Display: "$log10", InsertText: "$log10: ", Description: "以 10 为底对数"},
+	{Display: "$mod", InsertText: "$mod: ", Description: "取余"},
+	{Display: "$multiply", InsertText: "$multiply: ", Description: "乘法"},
+	{Display: "$pow", InsertText: "$pow: ", Description: "幂运算"},
+	{Display: "$round", InsertText: "$round: ", Description: "四舍五入"},
+	{Display: "$sqrt", InsertText: "$sqrt: ", Description: "平方根"},
+	{Display: "$subtract", InsertText: "$subtract: ", Description: "减法"},
+	{Display: "$trunc", InsertText: "$trunc: ", Description: "截断小数"},
+	// Array
+	{Display: "$arrayElemAt", InsertText: "$arrayElemAt: ", Description: "取数组指定下标元素"},
+	{Display: "$arrayToObject", InsertText: "$arrayToObject: ", Description: "键值数组转对象"},
+	{Display: "$concatArrays", InsertText: "$concatArrays: ", Description: "拼接数组"},
+	{Display: "$filter", InsertText: "$filter: ", Description: "过滤数组"},
+	{Display: "$in", InsertText: "$in: ", Description: "判断值是否在数组中"},
+	{Display: "$indexOfArray", InsertText: "$indexOfArray: ", Description: "查找元素下标"},
+	{Display: "$isArray", InsertText: "$isArray: ", Description: "判断是否为数组"},
+	{Display: "$map", InsertText: "$map: ", Description: "数组映射"},
+	{Display: "$objectToArray", InsertText: "$objectToArray: ", Description: "对象转键值数组"},
+	{Display: "$range", InsertText: "$range: ", Description: "生成整数数组"},
+	{Display: "$reduce", InsertText: "$reduce: ", Description: "数组归约"},
+	{Display: "$reverseArray", InsertText: "$reverseArray: ", Description: "反转数组"},
+	{Display: "$size", InsertText: "$size: ", Description: "数组长度"},
+	{Display: "$slice", InsertText: "$slice: ", Description: "截取数组"},
+	{Display: "$zip", InsertText: "$zip: ", Description: "按位置合并数组"},
+	// Boolean / comparison
+	{Display: "$and", InsertText: "$and: ", Description: "逻辑与"},
+	{Display: "$not", InsertText: "$not: ", Description: "逻辑非"},
+	{Display: "$or", InsertText: "$or: ", Description: "逻辑或"},
+	{Display: "$cmp", InsertText: "$cmp: ", Description: "比较两个值"},
+	{Display: "$eq", InsertText: "$eq: ", Description: "等于"},
+	{Display: "$gt", InsertText: "$gt: ", Description: "大于"},
+	{Display: "$gte", InsertText: "$gte: ", Description: "大于等于"},
+	{Display: "$lt", InsertText: "$lt: ", Description: "小于"},
+	{Display: "$lte", InsertText: "$lte: ", Description: "小于等于"},
+	{Display: "$ne", InsertText: "$ne: ", Description: "不等于"},
+	// Conditional / variables
+	{Display: "$cond", InsertText: "$cond: ", Description: "三元条件"},
+	{Display: "$ifNull", InsertText: "$ifNull: ", Description: "为空时取默认值"},
+	{Display: "$switch", InsertText: "$switch: ", Description: "多分支条件"},
+	{Display: "$let", InsertText: "$let: ", Description: "定义局部变量"},
+	{Display: "$literal", InsertText: "$literal: ", Description: "原样返回字面量"},
+	// Date
+	{Display: "$dateFromParts", InsertText: "$dateFromParts: ", Description: "由各部分构造日期"},
+	{Display: "$dateFromString", InsertText: "$dateFromString: ", Description: "字符串转日期"},
+	{Display: "$dateToParts", InsertText: "$dateToParts: ", Description: "日期拆分为各部分"},
+	{Display: "$dateToString", InsertText: "$dateToString: ", Description: "日期格式化字符串"},
+	{Display: "$dayOfMonth", InsertText: "$dayOfMonth: ", Description: "月内第几天 (1-31)"},
+	{Display: "$dayOfWeek", InsertText: "$dayOfWeek: ", Description: "星期几 (1=周日)"},
+	{Display: "$dayOfYear", InsertText: "$dayOfYear: ", Description: "年内第几天"},
+	{Display: "$hour", InsertText: "$hour: ", Description: "小时"},
+	{Display: "$isoDayOfWeek", InsertText: "$isoDayOfWeek: ", Description: "ISO 星期几 (1=周一)"},
+	{Display: "$isoWeek", InsertText: "$isoWeek: ", Description: "ISO 周数"},
+	{Display: "$isoWeekYear", InsertText: "$isoWeekYear: ", Description: "ISO 周年"},
+	{Display: "$millisecond", InsertText: "$millisecond: ", Description: "毫秒"},
+	{Display: "$minute", InsertText: "$minute: ", Description: "分钟"},
+	{Display: "$month", InsertText: "$month: ", Description: "月份"},
+	{Display: "$second", InsertText: "$second: ", Description: "秒"},
+	{Display: "$week", InsertText: "$week: ", Description: "周数"},
+	{Display: "$year", InsertText: "$year: ", Description: "年份"},
+	{Display: "$toDate", InsertText: "$toDate: ", Description: "转为日期"},
+	// Object / set
+	{Display: "$mergeObjects", InsertText: "$mergeObjects: ", Description: "合并对象"},
+	{Display: "$allElementsTrue", InsertText: "$allElementsTrue: ", Description: "数组元素全为真"},
+	{Display: "$anyElementTrue", InsertText: "$anyElementTrue: ", Description: "数组任一元素为真"},
+	{Display: "$setDifference", InsertText: "$setDifference: ", Description: "集合差集"},
+	{Display: "$setEquals", InsertText: "$setEquals: ", Description: "集合相等"},
+	{Display: "$setIntersection", InsertText: "$setIntersection: ", Description: "集合交集"},
+	{Display: "$setIsSubset", InsertText: "$setIsSubset: ", Description: "是否为子集"},
+	{Display: "$setUnion", InsertText: "$setUnion: ", Description: "集合并集"},
+	// String
+	{Display: "$concat", InsertText: "$concat: ", Description: "拼接字符串"},
+	{Display: "$indexOfBytes", InsertText: "$indexOfBytes: ", Description: "子串字节下标"},
+	{Display: "$indexOfCP", InsertText: "$indexOfCP: ", Description: "子串字符下标"},
+	{Display: "$ltrim", InsertText: "$ltrim: ", Description: "去除左侧空白"},
+	{Display: "$regexFind", InsertText: "$regexFind: ", Description: "正则查找第一个匹配"},
+	{Display: "$regexFindAll", InsertText: "$regexFindAll: ", Description: "正则查找全部匹配"},
+	{Display: "$regexMatch", InsertText: "$regexMatch: ", Description: "正则是否匹配"},
+	{Display: "$replaceOne", InsertText: "$replaceOne: ", Description: "替换第一个匹配"},
+	{Display: "$rtrim", InsertText: "$rtrim: ", Description: "去除右侧空白"},
+	{Display: "$split", InsertText: "$split: ", Description: "分割字符串"},
+	{Display: "$strLenBytes", InsertText: "$strLenBytes: ", Description: "字符串字节长度"},
+	{Display: "$strLenCP", InsertText: "$strLenCP: ", Description: "字符串字符数"},
+	{Display: "$strcasecmp", InsertText: "$strcasecmp: ", Description: "忽略大小写比较"},
+	{Display: "$substr", InsertText: "$substr: ", Description: "截取子串"},
+	{Display: "$substrBytes", InsertText: "$substrBytes: ", Description: "按字节截取子串"},
+	{Display: "$substrCP", InsertText: "$substrCP: ", Description: "按字符截取子串"},
+	{Display: "$toLower", InsertText: "$toLower: ", Description: "转小写"},
+	{Display: "$toUpper", InsertText: "$toUpper: ", Description: "转大写"},
+	{Display: "$trim", InsertText: "$trim: ", Description: "去除两侧空白"},
+	// Trigonometry
+	{Display: "$sin", InsertText: "$sin: ", Description: "正弦"},
+	{Display: "$cos", InsertText: "$cos: ", Description: "余弦"},
+	{Display: "$tan", InsertText: "$tan: ", Description: "正切"},
+	{Display: "$asin", InsertText: "$asin: ", Description: "反正弦"},
+	{Display: "$acos", InsertText: "$acos: ", Description: "反余弦"},
+	{Display: "$atan", InsertText: "$atan: ", Description: "反正切"},
+	{Display: "$atan2", InsertText: "$atan2: ", Description: "四象限反正切"},
+	{Display: "$asinh", InsertText: "$asinh: ", Description: "反双曲正弦"},
+	{Display: "$acosh", InsertText: "$acosh: ", Description: "反双曲余弦"},
+	{Display: "$atanh", InsertText: "$atanh: ", Description: "反双曲正切"},
+	{Display: "$sinh", InsertText: "$sinh: ", Description: "双曲正弦"},
+	{Display: "$cosh", InsertText: "$cosh: ", Description: "双曲余弦"},
+	{Display: "$tanh", InsertText: "$tanh: ", Description: "双曲正切"},
+	{Display: "$degreesToRadians", InsertText: "$degreesToRadians: ", Description: "角度转弧度"},
+	{Display: "$radiansToDegrees", InsertText: "$radiansToDegrees: ", Description: "弧度转角度"},
+	// Type
+	{Display: "$type", InsertText: "$type: ", Description: "返回 BSON 类型"},
+	{Display: "$isNumber", InsertText: "$isNumber: ", Description: "是否为数字"},
+	{Display: "$convert", InsertText: "$convert: ", Description: "类型转换"},
+	{Display: "$toBool", InsertText: "$toBool: ", Description: "转为布尔"},
+	{Display: "$toDecimal", InsertText: "$toDecimal: ", Description: "转为 Decimal128"},
+	{Display: "$toDouble", InsertText: "$toDouble: ", Description: "转为双精度"},
+	{Display: "$toInt", InsertText: "$toInt: ", Description: "转为整数"},
+	{Display: "$toLong", InsertText: "$toLong: ", Description: "转为长整数"},
+	{Display: "$toObjectId", InsertText: "$toObjectId: ", Description: "转为 ObjectId"},
+	{Display: "$toString", InsertText: "$toString: ", Description: "转为字符串"},
+}
+
+// Accumulators usable inside $group / $bucket output (MongoDB 4.2).
+var accumulationOperators = []MongoKeyword{
+	{Display: "$sum", InsertText: "$sum: ", Description: "求和"},
+	{Display: "$avg", InsertText: "$avg: ", Description: "平均值"},
+	{Display: "$min", InsertText: "$min: ", Description: "最小值"},
+	{Display: "$max", InsertText: "$max: ", Description: "最大值"},
+	{Display: "$first", InsertText: "$first: ", Description: "分组内第一个值"},
+	{Display: "$last", InsertText: "$last: ", Description: "分组内最后一个值"},
+	{Display: "$push", InsertText: "$push: ", Description: "收集为数组（含重复）"},
+	{Display: "$addToSet", InsertText: "$addToSet: ", Description: "收集为数组（去重）"},
+	{Display: "$stdDevPop", InsertText: "$stdDevPop: ", Description: "总体标准差"},
+	{Display: "$stdDevSamp", InsertText: "$stdDevSamp: ", Description: "样本标准差"},
+}
+
+// Extra query operators not covered by the upstream keyword tables.
+var extraQueryOperators = []MongoKeyword{
+	{Display: "$options", InsertText: "$options: ", Description: "配合 $regex 的正则选项"},
+	{Display: "$near", InsertText: "$near: ", Description: "匹配距离某点最近的文档"},
+	{Display: "$nearSphere", InsertText: "$nearSphere: ", Description: "球面距离最近的文档"},
+	{Display: "$geometry", InsertText: "$geometry: ", Description: "GeoJSON 几何对象"},
+	{Display: "$maxDistance", InsertText: "$maxDistance: ", Description: "最大距离"},
+	{Display: "$minDistance", InsertText: "$minDistance: ", Description: "最小距离"},
+	{Display: "$box", InsertText: "$box: ", Description: "矩形范围"},
+	{Display: "$center", InsertText: "$center: ", Description: "圆形范围"},
+	{Display: "$centerSphere", InsertText: "$centerSphere: ", Description: "球面圆形范围"},
+	{Display: "$polygon", InsertText: "$polygon: ", Description: "多边形范围"},
+}
+
+var queryLiteralKeywords = []MongoKeyword{
+	{Display: "true", InsertText: "true", Description: "布尔真"},
+	{Display: "false", InsertText: "false", Description: "布尔假"},
+	{Display: "null", InsertText: "null", Description: "空值"},
+}
+
+var systemVariableKeywords = []MongoKeyword{
+	{Display: "$$ROOT", InsertText: "$$ROOT", Description: "当前根文档"},
+	{Display: "$$CURRENT", InsertText: "$$CURRENT", Description: "当前文档（默认）"},
+	{Display: "$$NOW", InsertText: "$$NOW", Description: "当前时间"},
+	{Display: "$$REMOVE", InsertText: "$$REMOVE", Description: "条件移除字段"},
+	{Display: "$$DESCEND", InsertText: "$$DESCEND", Description: "$redact: 继续遍历子文档"},
+	{Display: "$$PRUNE", InsertText: "$$PRUNE", Description: "$redact: 移除子文档"},
+	{Display: "$$KEEP", InsertText: "$$KEEP", Description: "$redact: 保留子文档"},
+}
+
+var bsonTypeAliasKeywords = []MongoKeyword{
+	{Display: "string", InsertText: "string"},
+	{Display: "int", InsertText: "int"},
+	{Display: "long", InsertText: "long"},
+	{Display: "double", InsertText: "double"},
+	{Display: "decimal", InsertText: "decimal"},
+	{Display: "bool", InsertText: "bool"},
+	{Display: "date", InsertText: "date"},
+	{Display: "null", InsertText: "null"},
+	{Display: "objectId", InsertText: "objectId"},
+	{Display: "array", InsertText: "array"},
+	{Display: "object", InsertText: "object"},
+	{Display: "regex", InsertText: "regex"},
+	{Display: "binData", InsertText: "binData"},
+	{Display: "timestamp", InsertText: "timestamp"},
+	{Display: "number", InsertText: "number"},
+	{Display: "minKey", InsertText: "minKey"},
+	{Display: "maxKey", InsertText: "maxKey"},
+}
+
+// Keys accepted inside particular stage documents.
+var stageSpecKeys = map[string][]MongoKeyword{
+	"$lookup": {
+		{Display: "from", InsertText: "from: ", Description: "被连接集合名"},
+		{Display: "localField", InsertText: "localField: ", Description: "本集合关联字段"},
+		{Display: "foreignField", InsertText: "foreignField: ", Description: "外部集合关联字段"},
+		{Display: "as", InsertText: "as: ", Description: "输出数组字段名"},
+		{Display: "let", InsertText: "let: ", Description: "子管道变量"},
+		{Display: "pipeline", InsertText: "pipeline: ", Description: "子聚合管道"},
+	},
+	"$graphLookup": {
+		{Display: "from", InsertText: "from: ", Description: "被查询集合名"},
+		{Display: "startWith", InsertText: "startWith: ", Description: "起始字段表达式"},
+		{Display: "connectFromField", InsertText: "connectFromField: ", Description: "本集合连接字段"},
+		{Display: "connectToField", InsertText: "connectToField: ", Description: "外部集合连接字段"},
+		{Display: "as", InsertText: "as: ", Description: "输出数组字段名"},
+		{Display: "maxDepth", InsertText: "maxDepth: ", Description: "最大递归深度"},
+		{Display: "depthField", InsertText: "depthField: ", Description: "记录深度的输出字段"},
+		{Display: "restrictSearchWithMatch", InsertText: "restrictSearchWithMatch: ", Description: "过滤条件"},
+	},
+	"$unwind": {
+		{Display: "path", InsertText: "path: ", Description: "要展开的数组字段路径"},
+		{Display: "includeArrayIndex", InsertText: "includeArrayIndex: ", Description: "输出数组下标的字段名"},
+		{Display: "preserveNullAndEmptyArrays", InsertText: "preserveNullAndEmptyArrays: ", Description: "保留空数组/缺失文档"},
+	},
+	"$bucket": {
+		{Display: "groupBy", InsertText: "groupBy: ", Description: "分组表达式"},
+		{Display: "boundaries", InsertText: "boundaries: ", Description: "分桶边界"},
+		{Display: "default", InsertText: "default: ", Description: "默认桶"},
+		{Display: "output", InsertText: "output: ", Description: "输出聚合字段"},
+	},
+	"$bucketAuto": {
+		{Display: "groupBy", InsertText: "groupBy: ", Description: "分组表达式"},
+		{Display: "buckets", InsertText: "buckets: ", Description: "桶数量"},
+		{Display: "output", InsertText: "output: ", Description: "输出聚合字段"},
+		{Display: "granularity", InsertText: "granularity: ", Description: "首选数序列"},
+	},
+	"$geoNear": {
+		{Display: "near", InsertText: "near: ", Description: "起点位置"},
+		{Display: "distanceField", InsertText: "distanceField: ", Description: "距离输出字段"},
+		{Display: "spherical", InsertText: "spherical: ", Description: "是否球面计算"},
+		{Display: "maxDistance", InsertText: "maxDistance: ", Description: "最大距离"},
+		{Display: "minDistance", InsertText: "minDistance: ", Description: "最小距离"},
+		{Display: "query", InsertText: "query: ", Description: "附加查询条件"},
+		{Display: "key", InsertText: "key: ", Description: "使用的地理索引字段"},
+		{Display: "includeLocs", InsertText: "includeLocs: ", Description: "输出命中的位置字段"},
+		{Display: "limit", InsertText: "limit: ", Description: "结果数量上限"},
+	},
+	"$merge": {
+		{Display: "into", InsertText: "into: ", Description: "目标集合"},
+		{Display: "on", InsertText: "on: ", Description: "匹配字段"},
+		{Display: "whenMatched", InsertText: "whenMatched: ", Description: "匹配时行为"},
+		{Display: "whenNotMatched", InsertText: "whenNotMatched: ", Description: "未匹配时行为"},
+		{Display: "let", InsertText: "let: ", Description: "变量"},
+	},
+	"$replaceRoot": {
+		{Display: "newRoot", InsertText: "newRoot: ", Description: "新的根文档表达式"},
+	},
+	"$sample": {
+		{Display: "size", InsertText: "size: ", Description: "随机抽取数量"},
+	},
+}
+
+// Argument keys for operators whose value is a fixed-shape document.
+var operatorArgKeys = map[string][]MongoKeyword{
+	"$cond": {
+		{Display: "if", InsertText: "if: ", Description: "条件表达式"},
+		{Display: "then", InsertText: "then: ", Description: "条件为真时的值"},
+		{Display: "else", InsertText: "else: ", Description: "条件为假时的值"},
+	},
+	"$switch": {
+		{Display: "branches", InsertText: "branches: ", Description: "分支数组 (case/then)"},
+		{Display: "default", InsertText: "default: ", Description: "默认分支"},
+	},
+	"branches": {
+		{Display: "case", InsertText: "case: ", Description: "分支条件"},
+		{Display: "then", InsertText: "then: ", Description: "分支结果"},
+	},
+	"$map": {
+		{Display: "input", InsertText: "input: ", Description: "输入数组"},
+		{Display: "as", InsertText: "as: ", Description: "元素变量名"},
+		{Display: "in", InsertText: "in: ", Description: "映射表达式"},
+	},
+	"$filter": {
+		{Display: "input", InsertText: "input: ", Description: "输入数组"},
+		{Display: "as", InsertText: "as: ", Description: "元素变量名"},
+		{Display: "cond", InsertText: "cond: ", Description: "保留条件"},
+	},
+	"$reduce": {
+		{Display: "input", InsertText: "input: ", Description: "输入数组"},
+		{Display: "initialValue", InsertText: "initialValue: ", Description: "初始值"},
+		{Display: "in", InsertText: "in: ", Description: "归约表达式"},
+	},
+	"$let": {
+		{Display: "vars", InsertText: "vars: ", Description: "变量定义"},
+		{Display: "in", InsertText: "in: ", Description: "表达式"},
+	},
+	"$dateToString": {
+		{Display: "date", InsertText: "date: ", Description: "日期表达式"},
+		{Display: "format", InsertText: "format: ", Description: "格式字符串"},
+		{Display: "timezone", InsertText: "timezone: ", Description: "时区"},
+		{Display: "onNull", InsertText: "onNull: ", Description: "为空时的值"},
+	},
+	"$dateFromString": {
+		{Display: "dateString", InsertText: "dateString: ", Description: "日期字符串"},
+		{Display: "format", InsertText: "format: ", Description: "格式字符串"},
+		{Display: "timezone", InsertText: "timezone: ", Description: "时区"},
+		{Display: "onError", InsertText: "onError: ", Description: "解析失败时的值"},
+		{Display: "onNull", InsertText: "onNull: ", Description: "为空时的值"},
+	},
+	"$dateFromParts": {
+		{Display: "year", InsertText: "year: "},
+		{Display: "month", InsertText: "month: "},
+		{Display: "day", InsertText: "day: "},
+		{Display: "hour", InsertText: "hour: "},
+		{Display: "minute", InsertText: "minute: "},
+		{Display: "second", InsertText: "second: "},
+		{Display: "millisecond", InsertText: "millisecond: "},
+		{Display: "timezone", InsertText: "timezone: "},
+		{Display: "isoWeekYear", InsertText: "isoWeekYear: "},
+		{Display: "isoWeek", InsertText: "isoWeek: "},
+		{Display: "isoDayOfWeek", InsertText: "isoDayOfWeek: "},
+	},
+	"$dateToParts": {
+		{Display: "date", InsertText: "date: ", Description: "日期表达式"},
+		{Display: "timezone", InsertText: "timezone: ", Description: "时区"},
+		{Display: "iso8601", InsertText: "iso8601: ", Description: "使用 ISO 周日期"},
+	},
+	"$convert": {
+		{Display: "input", InsertText: "input: ", Description: "输入值"},
+		{Display: "to", InsertText: "to: ", Description: "目标类型"},
+		{Display: "onError", InsertText: "onError: ", Description: "转换失败时的值"},
+		{Display: "onNull", InsertText: "onNull: ", Description: "为空时的值"},
+	},
+	"$regexMatch": {
+		{Display: "input", InsertText: "input: ", Description: "输入字符串"},
+		{Display: "regex", InsertText: "regex: ", Description: "正则表达式"},
+		{Display: "options", InsertText: "options: ", Description: "正则选项"},
+	},
+	"$regexFind": {
+		{Display: "input", InsertText: "input: ", Description: "输入字符串"},
+		{Display: "regex", InsertText: "regex: ", Description: "正则表达式"},
+		{Display: "options", InsertText: "options: ", Description: "正则选项"},
+	},
+	"$regexFindAll": {
+		{Display: "input", InsertText: "input: ", Description: "输入字符串"},
+		{Display: "regex", InsertText: "regex: ", Description: "正则表达式"},
+		{Display: "options", InsertText: "options: ", Description: "正则选项"},
+	},
+	"$arrayElemAt": {
+		{Display: "array", InsertText: "array: ", Description: "数组表达式"},
+		{Display: "idx", InsertText: "idx: ", Description: "下标"},
+	},
+	"$indexOfArray": {
+		{Display: "array", InsertText: "array: ", Description: "数组表达式"},
+		{Display: "search", InsertText: "search: ", Description: "要查找的值"},
+		{Display: "start", InsertText: "start: ", Description: "起始下标"},
+		{Display: "end", InsertText: "end: ", Description: "结束下标"},
+	},
+	"$slice": {
+		{Display: "array", InsertText: "array: ", Description: "数组表达式"},
+		{Display: "position", InsertText: "position: ", Description: "起始位置"},
+		{Display: "n", InsertText: "n: ", Description: "元素数量"},
+	},
+	"$zip": {
+		{Display: "inputs", InsertText: "inputs: ", Description: "输入数组列表"},
+		{Display: "useLongestLength", InsertText: "useLongestLength: ", Description: "按最长数组对齐"},
+		{Display: "defaults", InsertText: "defaults: ", Description: "缺失元素默认值"},
+	},
+	"$range": {
+		{Display: "start", InsertText: "start: ", Description: "起始值"},
+		{Display: "end", InsertText: "end: ", Description: "结束值（不含）"},
+		{Display: "step", InsertText: "step: ", Description: "步长"},
+	},
+	"$getField": {
+		{Display: "field", InsertText: "field: ", Description: "字段名"},
+		{Display: "input", InsertText: "input: ", Description: "输入对象"},
+	},
+}
+
+func getAggregationExpressionOperators() []MongoKeyword {
+	return aggregationExpressionOperators
+}
+
+func getAccumulationOperators() []MongoKeyword {
+	return accumulationOperators
 }

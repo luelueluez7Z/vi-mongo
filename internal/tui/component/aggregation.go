@@ -152,9 +152,9 @@ func (a *Aggregation) handleEvents() {
 		case manager.StyleChanged:
 			a.setStyle()
 			a.renderLayout()
-		case manager.UpdateAutocompleteKeys:
-			if keys, ok := event.Message.Data.([]string); ok {
-				a.stageBar.LoadAutocomleteKeys(keys)
+		case manager.UpdateSchemaFields:
+			if fields, ok := event.Message.Data.([]mongo.FieldInfo); ok {
+				a.stageBar.LoadSchemaFields(fields)
 			}
 		}
 	})

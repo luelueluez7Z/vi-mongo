@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/atotto/clipboard"
 	"github.com/gdamore/tcell/v2"
@@ -17,6 +18,7 @@ import (
 	"github.com/kopecmaciej/vi-mongo/internal/tui/modal"
 	"github.com/kopecmaciej/vi-mongo/internal/tui/widget"
 	"github.com/kopecmaciej/vi-mongo/internal/util"
+	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -58,6 +60,7 @@ type Content struct {
 	currentView  ViewType
 	tableColumns *widget.TableColumns
 	tableJson    *widget.TableJson
+	schemaCache  map[string][]mongo.FieldInfo
 }
 
 func NewContent() *Content {
@@ -80,7 +83,8 @@ func NewContent() *Content {
 		stateMap:          mongo.NewStateMap(),
 		currentView:       TableView,
 
-		tableJson: widget.NewTableJson(),
+		tableJson:   widget.NewTableJson(),
+		schemaCache: make(map[string][]mongo.FieldInfo),
 	}
 
 	c.SetIdentifier(ContentId)
@@ -124,11 +128,11 @@ func (c *Content) init() error {
 		return err
 	}
 
-	c.queryBar.EnableAutocomplete()
+	c.queryBar.EnableQueryAutocomplete()
 	c.queryBar.EnableHistory()
 	c.queryBar.SetDefaultText("{ <$0> }")
 
-	c.sortBar.EnableAutocomplete()
+	c.sortBar.EnableSortAutocomplete()
 	c.sortBar.SetDefaultText("{ <$0> }")
 
 	c.queryBarHandler(ctx)
@@ -177,6 +181,7 @@ func (c *Content) handleEvents(ctx context.Context) {
 
 func (c *Content) UpdateDao(dao *mongo.Dao) {
 	c.table.Clear()
+	c.schemaCache = make(map[string][]mongo.FieldInfo)
 	c.BaseElement.UpdateDao(dao)
 	c.docModifier.UpdateDao(dao)
 }
@@ -372,53 +377,51 @@ func (c *Content) listDocuments(ctx context.Context) ([]primitive.M, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	c.state.PopulateDocs(documents)
+	c.loadAutocompleteKeys(ctx, documents)
+
 	if len(documents) == 0 {
 		return nil, nil
 	}
 
-	c.state.PopulateDocs(documents)
-
-	c.loadAutocompleteKeys(documents)
-
 	return documents, nil
 }
 
-// loadAutocompleteKeys loads the autocomplete keys for the query and sort bars
-func (c *Content) loadAutocompleteKeys(documents []primitive.M) {
-	uniqueKeys := make(map[string]bool)
-
-	var addKeys func(string, any)
-	addKeys = func(prefix string, value any) {
-		switch v := value.(type) {
-		case map[string]any:
-			for key, val := range v {
-				fullKey := key
-				if prefix != "" {
-					fullKey = prefix + "." + key
-				}
-				addKeys(fullKey, val)
-			}
-		default:
-			uniqueKeys[prefix] = true
+// loadAutocompleteKeys samples the collection schema (cached per collection)
+// and merges it with fields from the currently displayed documents, then feeds
+// the query/sort bars and broadcasts the fields to other components.
+func (c *Content) loadAutocompleteKeys(ctx context.Context, documents []primitive.M) {
+	cacheKey := c.state.Db + "\x00" + c.state.Coll
+	if c.schemaCache == nil {
+		c.schemaCache = make(map[string][]mongo.FieldInfo)
+	}
+	fields, ok := c.schemaCache[cacheKey]
+	if !ok {
+		sampleCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		sampled, err := c.Dao.SampleSchema(sampleCtx, c.state.Db, c.state.Coll, mongo.DefaultSchemaSampleSize)
+		cancel()
+		if err != nil {
+			log.Debug().Err(err).Str("db", c.state.Db).Str("collection", c.state.Coll).Msg("Failed to sample collection schema")
+		}
+		if len(sampled) > 0 {
+			fields = sampled
+			c.schemaCache[cacheKey] = fields
 		}
 	}
 
-	for _, doc := range documents {
-		for key, value := range doc {
-			addKeys(key, value)
-		}
-	}
+	merged := mongo.MergeFieldInfos(fields, mongo.FieldsFromDocuments(documents))
+	paths := mongo.FieldPaths(merged)
 
-	autocompleteKeys := make([]string, 0, len(uniqueKeys))
-	for key := range uniqueKeys {
-		autocompleteKeys = append(autocompleteKeys, key)
-	}
-
-	c.queryBar.LoadAutocomleteKeys(autocompleteKeys)
-	c.sortBar.LoadAutocomleteKeys(autocompleteKeys)
+	c.queryBar.LoadSchemaFields(merged)
+	c.sortBar.LoadSchemaFields(merged)
 	c.App.GetManager().Broadcast(manager.EventMsg{
 		Sender:  c.GetIdentifier(),
-		Message: manager.Message{Type: manager.UpdateAutocompleteKeys, Data: autocompleteKeys},
+		Message: manager.Message{Type: manager.UpdateAutocompleteKeys, Data: paths},
+	})
+	c.App.GetManager().Broadcast(manager.EventMsg{
+		Sender:  c.GetIdentifier(),
+		Message: manager.Message{Type: manager.UpdateSchemaFields, Data: merged},
 	})
 }
 

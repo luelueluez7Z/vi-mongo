@@ -19,13 +19,17 @@ type InputBar struct {
 	*core.BaseElement
 	*core.InputField
 
-	historyModal   *modal.History
-	style          *config.InputBarStyle
-	enabled        bool
-	autocompleteOn bool
-	docKeys        []string
-	defaultText    string
-	pasteFunc      func() string
+	historyModal    *modal.History
+	style           *config.InputBarStyle
+	enabled         bool
+	autocompleteOn  bool
+	fields          []mongo.FieldInfo
+	completer       *mongo.Completer
+	completionMode  mongo.CompletionMode
+	lastPrefixStart int
+	lastInserts     map[string]string
+	defaultText     string
+	pasteFunc       func() string
 }
 
 func NewInputBar(barId tview.Identifier, label string) *InputBar {
@@ -182,45 +186,53 @@ func (i *InputBar) EnableHistory() {
 	}
 }
 
-// EnableAutocomplete enables autocomplete
-func (i *InputBar) EnableAutocomplete() {
-	ma := mongo.NewMongoAutocomplete()
-	mongoKeywords := ma.Operators
+// EnableQueryAutocomplete enables context-aware completion for the filter bar.
+func (i *InputBar) EnableQueryAutocomplete() {
+	i.enableCompletion(mongo.CompletionQuery)
+}
 
-	i.SetAutocompleteFunc(func(currentText string) (entries []tview.AutocompleteItem) {
-		currentText = strings.TrimPrefix(currentText, "\"")
+// EnableSortAutocomplete enables field-only completion for the sort bar.
+func (i *InputBar) EnableSortAutocomplete() {
+	i.enableCompletion(mongo.CompletionSort)
+}
 
-		words := strings.Fields(currentText)
-		if len(words) > 0 {
-			currentWord := i.GetWordAtCursor()
-			// if word starts with { or [ then we are inside object or array
-			// and we should ommmit this character
-			if strings.HasPrefix(currentWord, "{") || strings.HasPrefix(currentWord, "[") {
-				currentWord = currentWord[1:]
-			}
-			if currentWord == "" {
-				return nil
-			}
+// EnableAggregationAutocomplete enables context-aware completion for
+// aggregation stages (stage operators, fields, query/expression operators).
+func (i *InputBar) EnableAggregationAutocomplete() {
+	i.enableCompletion(mongo.CompletionAggregation)
+}
 
-			// support for mongo keywords
-			for _, keyword := range mongoKeywords {
-				escaped := regexp.QuoteMeta(currentWord)
-				if matched, _ := regexp.MatchString("(?i)^"+escaped, keyword.Display); matched {
-					entry := tview.AutocompleteItem{Main: keyword.Display, Secondary: keyword.Description}
-					entries = append(entries, entry)
-				}
-			}
+func (i *InputBar) enableCompletion(mode mongo.CompletionMode) {
+	i.completionMode = mode
 
-			// support for document keys
-			if i.docKeys != nil {
-				for _, keyword := range i.docKeys {
-					if matched, _ := regexp.MatchString("(?i)^"+currentWord, keyword); matched {
-						entries = append(entries, tview.AutocompleteItem{Main: keyword})
-					}
-				}
-			}
+	i.SetAutocompleteFunc(func(string) (entries []tview.AutocompleteItem) {
+		before := i.GetTextBeforeCursor()
+		full := i.GetText()
+		after := ""
+		if strings.HasPrefix(full, before) {
+			after = full[len(before):]
 		}
+		prefixStart, prefix, quote := scanTypedPrefix(before)
+		hasClosing := quote != 0 && len(after) > 0 && after[0] == quote
 
+		if i.completer == nil {
+			i.completer = mongo.NewCompleter(i.fields)
+		}
+		suggestions := i.completer.Complete(mongo.CompletionRequest{
+			Mode:            i.completionMode,
+			TextBefore:      before,
+			Prefix:          prefix,
+			Quote:           quote,
+			HasClosingQuote: hasClosing,
+		})
+
+		i.lastPrefixStart = prefixStart
+		i.lastInserts = make(map[string]string, len(suggestions))
+		entries = make([]tview.AutocompleteItem, 0, len(suggestions))
+		for _, s := range suggestions {
+			entries = append(entries, tview.AutocompleteItem{Main: s.Main, Secondary: s.Secondary})
+			i.lastInserts[s.Main] = s.InsertText
+		}
 		return entries
 	})
 
@@ -228,109 +240,69 @@ func (i *InputBar) EnableAutocomplete() {
 		if source == 0 {
 			return false
 		}
-
-		key := ma.GetOperatorByDisplay(text)
-		if key != nil {
-			text = key.InsertText
+		insert, ok := i.lastInserts[text]
+		if !ok {
+			insert = text
 		}
-
-		i.SetWordAtCursor(text)
-
+		i.applyCompletionInsert(insert)
 		return true
 	})
 }
 
-// braceDepth counts the number of unclosed '{' braces in s.
-func braceDepth(s string) int {
-	depth := 0
-	for _, c := range s {
-		if c == '{' {
-			depth++
-		} else if c == '}' {
-			depth--
+func isTypedPrefixDelimiter(c byte) bool {
+	switch c {
+	case ' ', '\t', '\n', '\r', '{', '}', '[', ']', ',', ':', '(', ')', '"', '\'':
+		return true
+	}
+	return false
+}
+
+// scanTypedPrefix walks back from the cursor to the start of the token being
+// typed, allowing the completion engine to replace only that token while
+// preserving punctuation such as quotes, braces and colons.
+func scanTypedPrefix(before string) (prefixStart int, prefix string, quote byte) {
+	idx := len(before)
+	for idx > 0 && !isTypedPrefixDelimiter(before[idx-1]) {
+		idx--
+	}
+	prefixStart = idx
+	prefix = before[idx:]
+	if prefixStart > 0 {
+		c := before[prefixStart-1]
+		if c == '"' || c == '\'' {
+			quote = c
 		}
 	}
-	return depth
+	return prefixStart, prefix, quote
 }
 
-// EnableAggregationAutocomplete enables context-aware autocomplete for aggregation stages.
-// At the outer level (depth 1) it suggests pipeline stage operators ($match, $group, …).
-// Inside the stage value (depth > 1) it suggests general MongoDB operators.
-func (i *InputBar) EnableAggregationAutocomplete() {
-	stageOperators := mongo.GetAggregationPipelineOperators()
-	ma := mongo.NewMongoAutocomplete()
+var completionMarkerRegex = regexp.MustCompile(`<\$[0-9]+>`)
 
-	i.SetAutocompleteFunc(func(currentText string) (entries []tview.AutocompleteItem) {
-		currentText = strings.TrimPrefix(currentText, "\"")
-		if len(strings.Fields(currentText)) == 0 {
-			return nil
-		}
-
-		currentWord := i.GetWordAtCursor()
-		if strings.HasPrefix(currentWord, "{") || strings.HasPrefix(currentWord, "[") {
-			currentWord = currentWord[1:]
-		}
-		if currentWord == "" {
-			return nil
-		}
-
-		textBefore := i.GetTextBeforeCursor()
-		depth := braceDepth(textBefore)
-
-		escaped := regexp.QuoteMeta(currentWord)
-
-		if depth <= 1 {
-			// Outer level: suggest stage operators only
-			for _, keyword := range stageOperators {
-				if matched, _ := regexp.MatchString("(?i)^"+escaped, keyword.Display); matched {
-					entries = append(entries, tview.AutocompleteItem{Main: keyword.Display, Secondary: keyword.Description})
-				}
-			}
-		} else {
-			// Inside value: suggest general mongo operators
-			for _, keyword := range ma.Operators {
-				if matched, _ := regexp.MatchString("(?i)^"+escaped, keyword.Display); matched {
-					entries = append(entries, tview.AutocompleteItem{Main: keyword.Display, Secondary: keyword.Description})
-				}
-			}
-			// Also include doc keys if available
-			for _, keyword := range i.docKeys {
-				if matched, _ := regexp.MatchString("(?i)^"+currentWord, keyword); matched {
-					entries = append(entries, tview.AutocompleteItem{Main: keyword})
-				}
-			}
-		}
-
-		return entries
-	})
-
-	i.SetAutocompletedFunc(func(text string, index, source int) bool {
-		if source == 0 {
-			return false
-		}
-		// Look up in stage operators first, then general operators
-		var key *mongo.MongoKeyword
-		for idx := range stageOperators {
-			if stageOperators[idx].Display == text {
-				key = &stageOperators[idx]
-				break
-			}
-		}
-		if key == nil {
-			key = ma.GetOperatorByDisplay(text)
-		}
-		if key != nil {
-			text = key.InsertText
-		}
-		i.SetWordAtCursor(text)
-		return true
-	})
+func (i *InputBar) applyCompletionInsert(insert string) {
+	before := i.GetTextBeforeCursor()
+	full := i.GetText()
+	after := ""
+	if strings.HasPrefix(full, before) {
+		after = full[len(before):]
+	}
+	start := i.lastPrefixStart
+	if start < 0 || start > len(before) {
+		start = len(before)
+	}
+	cursor := len(insert)
+	if loc := completionMarkerRegex.FindStringIndex(insert); loc != nil {
+		cursor = loc[0]
+		insert = insert[:loc[0]] + insert[loc[1]:]
+	}
+	newText := before[:start] + insert + after
+	i.SetText(newText)
+	i.SetCursorPosition(start + cursor)
 }
 
-// LoadAutocomleteKeys loads new keys for autocomplete
-// It is used when switching databases or collections
-func (i *InputBar) LoadAutocomleteKeys(keys []string) {
-	i.docKeys = keys
+// LoadSchemaFields sets the field metadata used for completion.
+func (i *InputBar) LoadSchemaFields(fields []mongo.FieldInfo) {
+	i.fields = fields
+	i.completer = mongo.NewCompleter(fields)
 }
 
 // SetTextPreserveCursor sets the text of the bar while keeping the cursor
