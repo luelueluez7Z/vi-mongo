@@ -276,8 +276,11 @@ func TestUpdateConnection_CustomPath(t *testing.T) {
 }
 
 func TestReadOnlyOptionRoundTrip(t *testing.T) {
+	configPath, cleanup := setupTestConfig(t)
+	defer cleanup()
+
 	readOnly := true
-	cfg := &Config{}
+	cfg := &Config{ConfigPath: configPath}
 	cfg.loadDefaults("1.0.0")
 
 	err := cfg.AddConnection(&MongoConfig{
